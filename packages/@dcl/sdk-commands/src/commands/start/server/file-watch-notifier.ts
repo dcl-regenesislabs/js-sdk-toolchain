@@ -37,9 +37,15 @@ export async function wireFileWatcherToWebSockets(
     })
     .on(
       'all',
-      debounce(async (_, file) => {
-        updateScene(sceneId, file)
+      debounce(async (event, file) => {
+        // 'all' also fires for the events that have their own dedicated listener above.
+        // Re-announcing a deleted file as a change would resurrect it on the explorer,
+        // which already received UMT_REMOVE for it.
+        if (!isRemovalEvent(event)) {
+          updateScene(sceneId, file)
+        }
         // Legacy JSON protocol: still the only one Bevy and Godot explorers understand.
+        // It carries no change/remove distinction, so a deletion is reported here too.
         // Remove once both consume the protobuf WsSceneMessage.
         __LEGACY__updateScene(projectRoot, sceneUpdateClients, projectKind)
       }, 800)
@@ -49,6 +55,10 @@ export async function wireFileWatcherToWebSockets(
 function isGLTFModel(file: string) {
   if (!file) return false
   return file.toLowerCase().endsWith('.glb') || file.toLowerCase().endsWith('.gltf')
+}
+
+function isRemovalEvent(event: string) {
+  return event === 'unlink' || event === 'unlinkDir'
 }
 
 function updateScene(sceneId: string, file: string) {
